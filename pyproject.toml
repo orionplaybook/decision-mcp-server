@@ -1,0 +1,39 @@
+[project]
+name = "decision-mcp-server"
+version = "0.1.0"
+description = "MCP server and CLI for local decision models (Jev-compatible /v1/systemone endpoints)"
+readme = "README.md"
+requires-python = "==3.12.*"
+license = "MIT"
+# Exact versions of every package (direct and indirect) are pinned in uv.lock, which is local to
+# each machine; these are floors and major-version ceilings. `decidectl update` moves them
+# (cooling-off, tests, rollback).
+dependencies = [
+    "mcp>=2.3.0,<3",
+    "httpx>=0.28.1,<1",
+    "uvicorn>=0.38.0,<1",
+]
+
+[project.scripts]
+decision-mcp-server = "decisionserver.__main__:main"
+decide = "decisionserver.cli:main"
+decidectl = "decisionserver.ctl:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.2",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/decisionserver"]
+
+[tool.uv]
+python-preference = "only-managed"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs the running server and a loaded decision model (DECISION_LIVE=1)"]

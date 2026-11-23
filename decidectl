@@ -1,0 +1,12 @@
+#!/bin/sh
+# decidectl: manage decision-mcp-server. `./decidectl --help` lists the commands.
+# Put it on your PATH with:  ln -s "$PWD/decidectl" ~/.local/bin/decidectl
+# Follow the symlink chain by hand: readlink -f is not available on every macOS release.
+SELF="$0"
+while [ -L "$SELF" ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
+done
+DIR="$(cd "$(dirname "$SELF")" && pwd)"
+[ -x "$DIR/.venv/bin/python" ] || { echo "decidectl: environment missing; run $DIR/scripts/install.sh first" >&2; exit 1; }
+exec "$DIR/.venv/bin/python" -P -m decisionserver.ctl "$@"

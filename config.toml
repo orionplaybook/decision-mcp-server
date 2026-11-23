@@ -1,0 +1,41 @@
+# decision-mcp-server configuration. No secrets here: consumer tokens live in [server].tokens_file
+# (hashed), the backend's API key in [backend].api_key_file or $DECISION_BACKEND_API_KEY.
+# Machine-specific overrides go in config.local.toml next to this file (same keys, merged on top).
+# Restart after editing: ./decidectl restart
+
+[server]
+# Loopback only. The server refuses any other address: put a TLS reverse proxy in front of
+# 127.0.0.1 if other machines must reach it. Docker Desktop containers reach it as
+# host.docker.internal, which Docker forwards to this loopback address.
+host = "127.0.0.1"
+port = 8110
+tokens_file = "~/.config/decision-mcp-server/tokens.json"
+log_dir = "~/Library/Logs/decision-mcp-server"   # after changing it: ./decidectl install (launchd.log path)
+log_content = false          # true logs the state and questions sent: debugging only
+max_request_kb = 256         # largest MCP request body accepted
+# Host names clients may use to reach this server (checked against the Host header, against DNS
+# rebinding). Add the name of a relay container here if a client reaches the server through one.
+allowed_hosts = ["127.0.0.1", "localhost", "[::1]", "host.docker.internal"]
+
+[backend]
+# Any server that implements the Jev decision API: POST {url}{decide_path} with
+# {"model", "state", "questions"}. LM Studio (0.4.26 or later) by default; for Ollama see README.
+url = "http://127.0.0.1:1234"
+decide_path = "/v1/systemone"
+models_path = "/v1/models"
+# Optional: a request that loads a model when the backend says it is not loaded, then the decision
+# is retried once. LM Studio: "/api/v1/models/load" (its just-in-time loading usually makes this
+# unnecessary). Empty: never load, report the error.
+load_path = "/api/v1/models/load"
+default_model = "clef-flash"
+# The backend's API key: read from $DECISION_BACKEND_API_KEY if set, else from this file (one
+# line, mode 600). Leave the file absent for a backend without authentication.
+api_key_file = "~/.config/decision-mcp-server/backend.key"
+connect_timeout_s = 3
+timeout_s = 60               # one decision, once that model has answered since the server started
+load_timeout_s = 300         # the first decision per model (may wait for a just-in-time load)
+
+[client]
+# Where `decide` (the CLI) finds the server URL and its token. `decidectl tokens add cli
+# --save-client` writes it. Override with --client-config or $DECISION_CLIENT_CONFIG.
+config_file = "~/.config/decision-mcp-server/client.toml"

@@ -1,0 +1,6 @@
+# uv for this project, pinned by hash (macOS wheels on PyPI, uploaded 2026-10-27). pip installs
+# only a file with one of these hashes: a file added later to this release is refused.
+# To move to another uv version: update UV_VERSION in common.sh and these lines together.
+uv==0.13.6 \
+    --hash=sha256:51361029b7cf91185d0092c4b356d110b4ad629e9cb11593f1e006ac72a72ca9 \
+    --hash=sha256:95f042b95e67ef8c3d3569bb6e9d895e592002c5e871cf3f1afe407c9d77a294
