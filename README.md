@@ -35,6 +35,7 @@ numbers, not prose, in a fraction of a second.
 - [The tools](#the-tools)
 - [decide, the command line](#decide-the-command-line)
 - [decidectl](#decidectl)
+- [Orion Playbook Toolkit app](#orion-playbook-toolkit-app)
 - [Model compatibility](#model-compatibility)
 - [Updates](#updates)
 - [Configuration reference](#configuration-reference)
@@ -125,12 +126,11 @@ scripts/install.sh
 ```
 
 The installer resolves the Python packages (only releases at least 7 days old), installs them
-into `.venv`, writes `~/Library/LaunchAgents/local.decision-mcp-server.plist`, starts the
+into `.venv`, creates a token for this Mac's own command line, writes `~/Library/LaunchAgents/local.decision-mcp-server.plist`, starts the
 service and waits for `GET /health`. It is safe to re-run. Then:
 
 ```bash
-./decidectl backend-key                     # paste the backend's API key (hidden prompt), if it needs one
-./decidectl tokens add cli --save-client    # a token for the `decide` command line
+./decidectl setup                           # asks for the backend's API key if it needs one (install.sh asks too)
 ./decidectl selftest                        # live round trip through MCP
 ```
 
@@ -146,9 +146,10 @@ ln -s "$PWD/decide" "$PWD/decidectl" ~/.local/bin/
 ## Configure the backend
 
 `config.toml` holds the defaults; put your own values in `config.local.toml` next to it (same
-keys, merged on top, not tracked by the public repository). Settings are type-checked, an
-unknown key or table is an error, and a relative path is relative to the file that sets it.
-Restart after editing: `./decidectl restart` (after changing `log_dir`: `./decidectl install`).
+keys, merged on top, never committed); `cp config.example.toml config.local.toml` gives you a
+starting point. Settings are type-checked, an unknown key or table is an error, and a relative
+path is relative to the file that sets it. Restart after editing: `./decidectl restart` (after
+changing `log_dir`: `./decidectl install`).
 
 ```toml
 [backend]
@@ -164,15 +165,23 @@ in `config.local.toml` (`install.sh` warns if they are set).
 
 ### LM Studio
 
-1. Download a decision model (for example the Clef-Flash GGUF) in LM Studio.
+1. Download a decision model (for example the Clef-Flash GGUF) in LM Studio, or with
+   `./decidectl models add REPO` (`./decidectl models discover` lists them).
 2. Developer tab: start the server. If **Require authentication** is on, create an API token
-   for this server alone and store it with `./decidectl backend-key`. It lands in
+   for this server alone and store it with `./decidectl setup`, which checks it first. It lands in
    `[backend] api_key_file` with mode 600 and is read on every request, so no restart is needed.
-   `backend-key` never replaces a stored key: to change it, empty or delete that file yourself
-   first.
+   A stored key is never overwritten: `setup` moves one that LM Studio refuses aside, and
+   `backend-key`, which stores a key without checking it, stops when there is one.
 3. Leave **Just-in-time model loading** on: the first decision loads the model by itself. If it
    is off, the server asks LM Studio to load the model (`[backend] load_path`) when LM Studio
    reports it is not loaded, then retries once. Or load it by hand: `lms load clef-flash`.
+
+**With LM Link**, LM Studio also offers the models of your other computers, and it chooses which
+copy answers: one that is already in memory on a linked computer is used there; otherwise the model
+is loaded on the preferred device set in LM Studio. Make this Mac the preferred device there, so
+that it loads its own copy. A decision's text goes to the computer that answers. To keep every
+decision on this Mac, turn LM Link off. When only another computer has the model, `decidectl status`
+and `decidectl models list --json` name it.
 
 ### Ollama
 
@@ -296,7 +305,7 @@ Errors are MCP tool errors whose text starts with a code an agent can branch on:
 | `invalid_request` | the request is malformed (missing `instructions`, one `choice` option...) | fix the arguments; nothing was sent |
 | `backend_unreachable` | the backend is not running | start it (LM Studio: open it, or `lms server start`) |
 | `backend_timeout` | no answer in time (model still loading, machine busy) | retry; raise `timeout_s` / `load_timeout_s` |
-| `backend_auth` | the backend refused this server's key | `decidectl backend-key` |
+| `backend_auth` | the backend refused this server's key, or needs one | `decidectl setup` |
 | `model_not_loaded` | the model is not loaded and could not be loaded | `lms load <model>`, or turn on just-in-time loading |
 | `model_load_failed` | loading was attempted and failed | check memory and the model name |
 | `model_not_found` | the backend has no such model | call `models`; it must be a decision model |
@@ -327,14 +336,25 @@ url = "http://127.0.0.1:8110/mcp"
 token = "dm-..."
 ```
 
-`decidectl tokens add cli --save-client` writes it to `[client] config_file`. To use another
-file: `--client-config FILE` or `$DECISION_CLIENT_CONFIG`.
+`scripts/install.sh` creates it in `[client] config_file`, with a token named `decidectl`; so does
+`decidectl selftest` when the file is missing. A file that exists is never changed. To use a token of
+your own instead: `decidectl tokens add NAME --save-client`. To use another file: `--client-config FILE` or `$DECISION_CLIENT_CONFIG`.
 
 ## decidectl
 
 ```
 decidectl status                         is it running, can it reach the backend
+decidectl version                        version and Orion Playbook tool contract
+decidectl models list                    the default decision model and the backend's models
+decidectl models discover [--search W]   decision models on Hugging Face, for LM Studio
+decidectl models add REPO                download one into LM Studio, checked, at a version at least 7 days old
+decidectl models remove NAME             move one to the Trash; never the default model
+decidectl models load NAME               put this Mac's copy in memory now, for 15 minutes without a decision
+decidectl models unload NAME             give its memory back now; the next decision loads it again
+decidectl models default NAME            use it when no model is named
+decidectl models clean                   delete downloads that were stopped halfway
 decidectl tokens add|list|revoke NAME    consumer tokens
+decidectl setup                          ask for the backend's API key if it needs one, check it, store it
 decidectl backend-key                    store the backend's API key (hidden prompt or stdin; never replaces one)
 decidectl connect claude-code            register with Claude Code at user scope (--replace-token to redo)
 decidectl selftest                       live MCP round trip (French double charge -> billing)
@@ -347,9 +367,34 @@ decidectl start|stop|restart|logs|check|install|upgrade|uninstall [script option
 The last line runs the matching script with the options given, for example
 `decidectl install --no-start` or `decidectl uninstall --purge`.
 
+`status`, `config`, `version`, `tokens list`, `tokens add NAME`, `models list`, `models discover`,
+`models add`, `update --check` and `autoupdate status` also take `--json`: one JSON object on standard output, messages on standard error (see
+[Orion Playbook Toolkit app](#orion-playbook-toolkit-app)).
+
 `decidectl check` is a health and auth check suitable for a nightly job (exit 0 = healthy,
 backend key accepted, `/mcp` refuses requests without a token). Logs:
 `~/Library/Logs/decision-mcp-server/decision-mcp-server.log` (rotated, 10 MB × 5).
+
+## Orion Playbook Toolkit app
+
+This server follows version 1 of the
+[Orion Playbook tool contract](https://github.com/orionplaybook/orion-toolkit/blob/main/docs/TOOL-CONTRACT.md),
+so the Orion Playbook Toolkit app can install, operate and use it. It provides:
+
+- `orion-tool.json`, the manifest (id `decision`), naming `decidectl` and `scripts/install.sh`;
+- `decidectl version --json`, `status --json` (whether the server answers `/health`, whether
+  the backend is reachable, and `processes`: the server's process id from launchd and, when the
+  backend runs on this Mac, the process listening on its port with the processes it started), `config --json` (the backend key only as `set` or `not set`, with its file and the command that stores it),
+  `tokens add NAME --json`, `tokens list --json` and `models list --json` (the configured default
+  model, plus the backend's other models when it answers within a few seconds);
+- `models discover --json`, `models add --json`, `models remove`, `models load`, `models unload`, `models default` and `models clean`,
+  for LM Studio on this Mac (with Ollama, `models load` and `models unload` work too; use `ollama pull` and `ollama rm`
+  for the others);
+- `update --check --json`, `autoupdate status --json` and `autoupdate enable|disable`;
+- `start`, `stop`, `restart`, `selftest`, `update` and `logs`;
+- MCP at `/mcp`, for the app's advanced mode.
+
+The decision backend (LM Studio or Ollama) is installed and run separately.
 
 ## Model compatibility
 
@@ -377,13 +422,26 @@ An update moves each package to its newest release published **at least 7 days a
 - a file that is new to `uv.lock` was uploaded after the cutoff, which includes a wheel added
   later to a version that is already locked.
 
-The build tools uv fetches while installing obey the same cutoff, and uv itself is installed
-pinned by hash (`scripts/uv-requirements.txt`).
+The build tools uv fetches while installing obey the same cutoff.
+
+uv and Python follow the same 7 days. uv is always installed by hash: the version the project
+starts with has its hashes in `scripts/uv-requirements.txt`, a newer one has those PyPI gave in
+`runtime.lock`. Python moves only within 3.15, where its security fixes arrive. If they cannot be
+looked up, the packages are updated all the same.
+
+`update --check` and `autoupdate status --json` also name what is newer but not installed by an
+update: a new minor version of Python, or a package's release beyond the limit in `pyproject.toml`.
+Moving to one is a change to `pyproject.toml`, tested by hand. LM Studio updates itself.
+
+After an update the version before it stays complete in `.previous/`, and everything older is deleted.
+`decidectl update --back` returns to it and turns automatic updates off, because the next one would install
+the same versions again; a second time returns to the newer version. `decidectl update --cleanup` only
+deletes old downloads.
 
 Before anything changes, the service must pass its self-test, so a backend that is down skips
 the update instead of failing it. Only one update runs at a time.
 
-The update then backs up `uv.lock` (`pyproject.toml` is never changed, so never restored), installs, runs the unit tests,
+The update then backs up `uv.lock`, `runtime.lock` and uv (`pyproject.toml` is never changed, so never restored), installs, runs the unit tests,
 restarts the service and runs `decidectl selftest`. Any failure, Ctrl-C or stop restores the
 backup, reinstalls and restarts. An interrupted run is restored by the next one.
 
@@ -399,7 +457,7 @@ is one of:
 - `interrupted`: stopped before anything changed
 - `failed`
 
-`uv.lock` is local to each machine and never committed; copy one from a machine you trust to
+`uv.lock` and `runtime.lock` are local to each machine and never committed; copy them from a machine you trust to
 reproduce its exact versions.
 
 `scripts/upgrade.sh` applies the current `uv.lock` by hand (after `git pull`), restarts and
@@ -450,14 +508,13 @@ Settings come in layers, each one overriding the one before:
 
 ## Troubleshooting
 
-- **`[backend_auth]`**: the backend wants a key, or refused this one. To replace a wrong key,
-  delete the key file (`[backend] api_key_file`) yourself, then `decidectl backend-key`, then
-  `decidectl status`.
+- **`[backend_auth]`**: the backend wants a key, or refused this one. `decidectl setup` asks for
+  it, checks it and stores it.
 - **`[backend_unreachable]`**: LM Studio's server is off. `lms server start`, or open LM Studio.
 - **The first call is slow or times out**: the model is loading. Retry, or load it ahead with
   `lms load clef-flash`.
 - **`decide`: "refused the token"**: the client config's token was revoked or mistyped;
-  `decidectl tokens revoke cli && decidectl tokens add cli --save-client`.
+  `decidectl tokens add NAME --save-client` with a new name saves a new one.
 - **Claude Code does not list the tools**: `claude mcp get decision` should say Connected; start
   a new session after registering.
 - **`421 Misdirected Request`**: the client sent a host name the server does not accept (see

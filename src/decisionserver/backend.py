@@ -171,9 +171,11 @@ class Backend:
         low = text.lower()
         if r.status_code in (401, 403):
             raise BackendError("backend_auth",
-                               "the decision backend refused this server's API key (HTTP "
-                               f"{r.status_code}). Store the right key with `decidectl backend-key` (it "
-                               "is read on every request, no restart needed).", r.status_code)
+                               ("the decision backend refused this server's API key"
+                                if "authorization" in r.request.headers else
+                                "the decision backend needs an API key and none is stored")
+                               + f" (HTTP {r.status_code}). Store the right key with `decidectl backend-key` "
+                               "(it is read on every request, no restart needed).", r.status_code)
         if any(s in low for s in _NOT_LOADED):
             raise BackendError("model_not_loaded",
                                f"model {model!r} is not loaded in the backend: {text}. Load it (LM Studio: "

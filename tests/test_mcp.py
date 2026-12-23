@@ -1,11 +1,14 @@
 """The MCP server over real HTTP: tools, auth, pass-through, errors, health, logging."""
 
+import asyncio
 import json
 import logging
+from pathlib import Path
 
 import httpx
 import pytest
 
+from decisionserver.server import build_server
 from decisionserver.mcpclient import ClientError, Endpoint, call_tool, list_tools
 from tests.conftest import FRENCH
 
@@ -141,3 +144,14 @@ def test_log_names_consumer_never_token_key_or_content(endpoint, caplog):
     assert "consumer=tester tool=decide_choice model=clef-flash questions=1 outcome=ok" in text
     assert endpoint.token not in text and "test-backend-key" not in text
     assert "débité" not in text and "Route" not in text
+
+
+def test_the_apps_field_texts_are_about_fields_that_exist(cfg):
+    mcp = json.loads((Path(__file__).parents[1] / "orion-tool.json").read_text())["mcp"]
+    texts = mcp["help"]
+    tools = asyncio.run(build_server(cfg).list_tools())
+    fields = {f"{n}.{f}" for t in tools for n in (t.name, "*") for f in t.model_dump(by_alias=True)["inputSchema"]["properties"]}
+    assert set(texts) <= fields
+    required = {f"{t.name}.{f}" for t in tools for f in t.model_dump(by_alias=True)["inputSchema"].get("required", [])}
+    assert set(mcp["hide"]) <= fields - required
+    assert set(mcp["advanced"]) <= {t.name for t in tools}

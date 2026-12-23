@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,13 +19,20 @@ from decisionserver.mcpclient import mcp_url, read_client_config
     (["uninstall", "--purge"], ["--purge"]),
     (["install", "--no-start"], ["--no-start"]),
     (["install", "--cooldown-days", "3", "--no-start"], ["--cooldown-days", "3", "--no-start"]),
-    (["logs", "100"], ["logs", "100"]),
 ])
 def test_script_commands_pass_their_options_in_order(monkeypatch, argv, script_args):
     seen = {}
     monkeypatch.setattr(ctl.subprocess, "call", lambda cmd, **k: seen.update(cmd=cmd) or 0)
     assert ctl.main(argv) == 0
     assert seen["cmd"][2:] == script_args
+
+
+def test_logs_becomes_its_script_so_stopping_it_leaves_nothing(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ctl.os, "execv", lambda path, cmd: seen.update(cmd=cmd))
+    monkeypatch.setattr(ctl.subprocess, "call", lambda cmd, **k: 0)
+    assert ctl.main(["logs", "100"]) == 0
+    assert seen["cmd"][0] == "/bin/bash" and seen["cmd"][2:] == ["logs", "100"]
 
 
 def test_other_commands_still_refuse_unknown_options(capsys):
@@ -70,7 +78,7 @@ def test_ctrl_c_is_not_a_traceback(monkeypatch):
     def interrupted(*a, **k):
         raise KeyboardInterrupt
     monkeypatch.setattr(ctl.subprocess, "call", interrupted)
-    assert ctl.main(["logs"]) == 130
+    assert ctl.main(["restart"]) == 130
 
 
 def test_launchers_do_not_import_from_the_current_folder(tmp_path):
@@ -95,6 +103,43 @@ def test_uninstall_refuses_an_unknown_option(tmp_path):
                          capture_output=True, text=True, env=env)
     assert out.returncode != 0 and "unknown option: --purg" in out.stderr
     assert "removed the launchd agents" not in out.stdout
+
+
+def test_install_creates_the_client_token_once(tmp_path):
+    """The real install.sh on a copy, with a stand-in uv and without starting anything."""
+    proj, home = tmp_path / "proj", tmp_path / "home"
+    for d in ("scripts", "src"):
+        shutil.copytree(PROJECT_DIR / d, proj / d, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(PROJECT_DIR / "config.toml", proj)
+    shutil.copy(PROJECT_DIR / "pyproject.toml", proj)
+    (proj / "uv.lock").write_text("")
+    (proj / ".venv" / "bin").mkdir(parents=True)
+    home.mkdir()
+    for path, line in ((proj / ".venv/bin/python", f'exec "{sys.executable}" "$@"'),
+                       (proj / ".venv/bin/decision-mcp-server", "exit 0"), (tmp_path / "uv", "exit 0")):
+        path.write_text(f"#!/bin/sh\n{line}\n")
+        path.chmod(0o755)
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "DECISION_MCP_UV": str(tmp_path / "uv"),
+           "DECISION_MCP_LABEL": "test.never-installed.decision"}
+
+    def install(**extra):
+        return subprocess.run(["/bin/bash", str(proj / "scripts" / "install.sh"), "--no-start"],
+                              capture_output=True, text=True, env=env | extra)
+    folder = home / ".config" / "decision-mcp-server"
+    out = install()
+    assert out.returncode == 0, out.stderr
+    token = read_client_config(folder / "client.toml")["token"]
+    assert token.startswith("dm-") and token not in out.stdout + out.stderr
+    assert "--save-client" not in out.stdout
+    before = {p.name: p.read_text() for p in folder.iterdir()}
+    assert install().returncode == 0
+    assert before == {p.name: p.read_text() for p in folder.iterdir()}
+    # the same file as the self-test's rule, and a failure stops the install with one line
+    other = tmp_path / "other" / "client.toml"
+    assert install(DECISION_CLIENT_CONFIG=str(other)).returncode == 0 and other.exists()
+    bad = install(DECISION_CLIENT_CONFIG=str(tmp_path / "uv" / "client.toml"))
+    assert bad.returncode != 0 and "error: could not create the client token" in bad.stderr
+    assert "Traceback" not in bad.stderr
 
 
 class FakeClaude:

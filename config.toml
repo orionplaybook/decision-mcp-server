@@ -1,6 +1,7 @@
 # decision-mcp-server configuration. No secrets here: consumer tokens live in [server].tokens_file
 # (hashed), the backend's API key in [backend].api_key_file or $DECISION_BACKEND_API_KEY.
-# Machine-specific overrides go in config.local.toml next to this file (same keys, merged on top).
+# Settings for one machine go in config.local.toml next to this file (same keys, merged on top; never
+# committed). To start one: cp config.example.toml config.local.toml
 # Restart after editing: ./decidectl restart
 
 [server]

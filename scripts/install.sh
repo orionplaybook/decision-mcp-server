@@ -63,6 +63,18 @@ for d in {c.server.tokens_file.parent, c.backend.api_key_file.parent, c.client.c
     ensure_private_dir(d)  # mode 700 for a folder created here; an existing one is left as is
 PY
 
+# The token of this Mac's own command line, so that `decide` and the self-test work right away.
+"$PROJECT/.venv/bin/python" -P - "$PROJECT" <<'PY'
+import argparse, sys
+sys.path.insert(0, sys.argv[1] + "/src")
+from decisionserver.ctl import CtlError, ensure_client_token
+from decisionserver.mcpclient import ClientError
+try:
+    ensure_client_token(argparse.Namespace(config=None))
+except (CtlError, ClientError) as e:
+    sys.exit(f"error: {e}")
+PY
+
 # plistlib escapes the paths (a folder name with & or < would break hand-written XML).
 # The base config (above) is carried into the job as an absolute path, so the service runs
 # with the configuration checked above.
@@ -95,8 +107,12 @@ if [ "$START" -eq 1 ]; then
   say "Started $LABEL"
   wait_healthy 60 || die "not healthy after 60 s; see $LOG_DIR/decision-mcp-server.log and $LOG_DIR/launchd.log"
 fi
+if [ "$START" -eq 1 ] && [ -t 0 ] && [ -t 1 ]; then  # from a terminal: ask for the backend's key now
+  say
+  "$PROJECT/decidectl" setup || warn "the server is installed; finish later with: $PROJECT/decidectl setup"
+fi
 say
 say "Next:"
-say "  1. Put the backend's API key in the file named by [backend] api_key_file (if it needs one)."
-say "  2. Create a token per consumer:  $PROJECT/decidectl tokens add cli --save-client"
-say "  3. Check it end to end:          $PROJECT/decidectl selftest"
+say "  1. If the backend needs an API key:  $PROJECT/decidectl setup"
+say "  2. Check it end to end:  $PROJECT/decidectl selftest"
+say "  3. Create a token for each program that will use it:  $PROJECT/decidectl tokens add NAME"

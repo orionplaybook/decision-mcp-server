@@ -29,5 +29,5 @@ ensure_locks "$COOLDOWN_DAYS"
 say "Applying uv.lock"
 sync_env "$COOLDOWN_DAYS"
 "$PROJECT/.venv/bin/decision-mcp-server" --check-config
-"$(dirname "$0")/decision-server.sh" restart
-"$(dirname "$0")/health-check.sh"
+"$PROJECT/scripts/decision-server.sh" restart
+"$PROJECT/scripts/health-check.sh"

@@ -18,8 +18,10 @@ No secrets live in the config files."""
 from __future__ import annotations
 
 import ipaddress
+import json
 import math
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -265,7 +267,25 @@ def config_path(path: str | os.PathLike | None = None) -> Path:
     return PROJECT_DIR / "config.toml"
 
 
-def load_config(path: str | os.PathLike | None = None) -> Config:
+def with_default_model(text: str, name: str) -> str:
+    """The text of config.local.toml with [backend] default_model = name; nothing else changes."""
+    setting = f"default_model = {json.dumps(name)}"
+    lines = text.splitlines()
+    at = next((i for i, line in enumerate(lines) if re.fullmatch(r"\s*\[\s*[\"']?backend[\"']?\s*\]\s*(#.*)?", line)), None)
+    if at is None:
+        return text.rstrip("\n") + ("\n\n" if text.strip() else "") + f"[backend]\n{setting}\n"
+    for i in range(at + 1, len(lines)):
+        if lines[i].lstrip().startswith("["):
+            break
+        if re.match(r"\s*[\"']?default_model[\"']?\s*=", lines[i]):
+            lines[i] = setting
+            return "\n".join(lines) + "\n"
+    lines.insert(at + 1, setting)
+    return "\n".join(lines) + "\n"
+
+
+def load_config(path: str | os.PathLike | None = None, local_text: str | None = None) -> Config:
+    """`local_text` stands in for config.local.toml: a change can be tried before it is written."""
     base = config_path(path)
     defaults = PROJECT_DIR / "config.toml"
     sources = [defaults] if defaults.exists() else []
@@ -274,8 +294,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         data = _merge(data, _read(base))
         sources.append(base)
     local = base.with_name("config.local.toml")
-    if local.exists():
-        data = _merge(data, _read(local))
+    if local_text is not None or local.exists():
+        data = _merge(data, _read(local) if local_text is None else tomllib.loads(local_text))
         sources.append(local)
     server = _build(ServerConfig, data.get("server", {}))
     backend = _build(BackendConfig, data.get("backend", {}))

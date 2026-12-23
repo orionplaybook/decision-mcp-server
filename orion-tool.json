@@ -1,0 +1,64 @@
+{
+  "contract": 1,
+  "id": "decision",
+  "name": "Decisions",
+  "summary": "Yes/no, choice and score judgements by a local model in LM Studio or Ollama.",
+  "kind": "server",
+  "repository": "https://github.com/orionplaybook/decision-mcp-server",
+  "ctl": "decidectl",
+  "install": {
+    "script": "scripts/install.sh",
+    "installed_when": ".venv/bin/python"
+  },
+  "features": [
+    "status",
+    "config",
+    "tokens",
+    "models",
+    "models.discover",
+    "models.add",
+    "models.remove",
+    "models.load",
+    "models.unload",
+    "models.default",
+    "service",
+    "selftest",
+    "update",
+    "update.back", "autoupdate",
+    "logs", "setup"
+  ],
+  "mcp": {
+    "path": "/mcp",
+    "help": {
+      "*.state": "The whole text, not a summary. JSON with the facts works too.",
+      "decide.questions": "",
+      "*.instructions": "In a sentence or two, and from whose point of view.",
+      "decide_choice.criteria": "",
+      "decide_score.criteria": "",
+      "*.model": ""
+    },
+    "hide": [
+      "decide_choice.id",
+      "decide_score.id",
+      "decide_noul.id"
+    ],
+    "advanced": [
+      "decide"
+    ],
+    "forms": {
+      "decide_choice.criteria": "options",
+      "decide_score.criteria": "levels",
+      "decide.questions": "questions"
+    }
+  },
+  "requires": {
+    "arch": "any",
+    "commands": [
+      "curl"
+    ]
+  },
+  "memory_gb": {
+    "typical": 0.1,
+    "max": 0.3
+  }
+}

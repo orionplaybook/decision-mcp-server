@@ -1,0 +1,19 @@
+# Settings for this machine only. Copy this file, then remove the "#" in front of what you want to change:
+#
+#   cp config.example.toml config.local.toml
+#
+# Everything else keeps its value from config.toml, which explains every setting. config.local.toml is
+# never committed. Remove the "#" in front of a setting's [section] too, and keep each section once.
+# Then:  ./decidectl restart
+
+# Add the name of a relay container here if a client reaches the server through one. This replaces
+# the whole list, so keep the first four.
+#[server]
+#allowed_hosts = ["127.0.0.1", "localhost", "[::1]", "host.docker.internal", "my-relay"]
+
+# Another decision model (./decidectl models list), or another backend: for Ollama see the README.
+#[backend]
+#default_model = "clef-flash"
+#url = "http://127.0.0.1:1234"
+#api_key_file = "~/.config/decision-mcp-server/backend.key"
+#load_timeout_s = 300

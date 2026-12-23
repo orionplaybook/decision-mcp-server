@@ -76,6 +76,53 @@ def test_selftest_passes(client_cfg, cfg, capsys):
     assert "french->billing" in out and "self-test passed" in out
 
 
+def test_selftest_creates_the_client_token_when_there_is_none(server, cfg, store, capsys):
+    store.add("cli")  # someone else's: stays
+    store.add("decidectl")  # its file is gone, or in another place: stays too
+    conf = str(cfg.base)
+    assert not cfg.client.config_file.exists()
+    assert ctl.main(["selftest", "--config", conf]) == 0
+    out = capsys.readouterr()
+    assert "self-test passed" in out.out and "dm-" not in out.out + out.err
+    assert [e["name"] for e in store.names()][-3:] == ["cli", "decidectl", "decidectl-2"]
+    assert stat.S_IMODE(os.stat(cfg.client.config_file).st_mode) == 0o600
+    before = cfg.client.config_file.read_text(), cfg.server.tokens_file.read_text()
+    assert ctl.main(["selftest", "--config", conf]) == 0
+    assert before == (cfg.client.config_file.read_text(), cfg.server.tokens_file.read_text())
+
+
+def test_selftest_says_whether_the_backend_key_is_missing_or_refused(client_cfg, cfg, capsys):
+    cfg.backend.api_key_file.write_text("wrong-key\n")
+    assert ctl.main(["selftest", "--config", str(cfg.base)]) == 1
+    out = capsys.readouterr().out
+    assert "refused this server's API key" in out and "wrong-key" not in out
+    cfg.backend.api_key_file.unlink()
+    assert ctl.main(["selftest", "--config", str(cfg.base)]) == 1
+    assert "needs an API key and none is stored" in capsys.readouterr().out
+
+
+def test_selftest_leaves_a_client_file_as_it_is(cfg, store, tmp_path, capsys):
+    cfg.client.config_file.write_text('url = "http://elsewhere.test/mcp"\n')
+    assert ctl.main(["selftest", "--config", str(cfg.base)]) == 1
+    assert "no client token in" in capsys.readouterr().err
+    assert cfg.client.config_file.read_text() == 'url = "http://elsewhere.test/mcp"\n'
+    typo = tmp_path / "typo.toml"
+    assert ctl.main(["selftest", "--client-config", str(typo), "--config", str(cfg.base)]) == 1
+    assert not typo.exists() and store.names() == []
+
+
+def test_a_client_token_that_cannot_be_saved_is_not_left_behind(cfg, store, tmp_path, monkeypatch, capsys):
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("DECISION_CLIENT_CONFIG", str(tmp_path / "file" / "client.toml"))
+    assert ctl.main(["selftest", "--config", str(cfg.base)]) == 1
+    err = capsys.readouterr().err
+    assert "could not create the client token" in err and "dm-" not in err and store.names() == []
+    cfg.server.tokens_file.write_text("not json")
+    monkeypatch.setenv("DECISION_CLIENT_CONFIG", str(tmp_path / "new.toml"))
+    assert ctl.main(["selftest", "--config", str(cfg.base)]) == 1
+    assert cfg.server.tokens_file.read_text() == "not json" and not (tmp_path / "new.toml").exists()
+
+
 def test_tokens_add_save_client_list_revoke(cfg, capsys):
     conf = str(cfg.base)
     assert ctl.main(["tokens", "add", "cli", "--save-client", "--config", conf]) == 0

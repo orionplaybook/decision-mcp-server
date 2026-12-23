@@ -1,9 +1,9 @@
 [project]
 name = "decision-mcp-server"
-version = "0.1.0"
+version = "1.0.0"
 description = "MCP server and CLI for local decision models (Jev-compatible /v1/systemone endpoints)"
 readme = "README.md"
-requires-python = "==3.12.*"
+requires-python = "==3.15.*"  # a new minor version: by hand, tested
 license = "MIT"
 # Exact versions of every package (direct and indirect) are pinned in uv.lock, which is local to
 # each machine; these are floors and major-version ceilings. `decidectl update` moves them
@@ -36,4 +36,6 @@ python-preference = "only-managed"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_count = 1
+tmp_path_retention_policy = "failed"
 markers = ["live: needs the running server and a loaded decision model (DECISION_LIVE=1)"]

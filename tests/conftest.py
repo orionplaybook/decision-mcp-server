@@ -85,7 +85,9 @@ def _never_touch_real_files(request, tmp_path_factory, monkeypatch):
         for var in ("DECISION_MCP_CONFIG", "DECISION_CLIENT_CONFIG", "DECISION_MCP_LABEL",
                     "DECISION_BACKEND_API_KEY", "DECISION_BACKEND_URL", "DECISION_MODEL"):
             monkeypatch.delenv(var, raising=False)
-    from decisionserver import files, updater
+    from decisionserver import files, links, updater
+    if not request.node.get_closest_marker("live"):
+        monkeypatch.setattr(links, "lms_command", lambda: None)  # never this Mac's LM Studio
     # The update job's plist path is computed at import time from the real home folder.
     monkeypatch.setattr(updater, "UPDATE_PLIST", tmp_path_factory.mktemp("agents") / "update.plist")
     real_write = files.write_private
@@ -163,3 +165,23 @@ def server(cfg, store, fake_backend):
 def endpoint(server):
     base, token = server
     return Endpoint(url=base + "/mcp", token=token)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _real_files_stay_as_they_are():
+    """Fails the run if a test changed a file of the installed server."""
+    root = Path(__file__).resolve().parents[1]
+    real = [root / n for n in ("uv.lock", "runtime.lock", "config.toml", "config.local.toml")]
+    read = lambda: {p.name: p.read_bytes() if p.exists() else None for p in real}  # noqa: E731
+    before = read()
+    yield
+    changed = [n for n, data in read().items() if data != before[n]]
+    assert not changed, f"a test changed real files of this server: {changed}"
+
+
+@pytest.fixture(autouse=True)
+def _tests_stay_in_their_own_process(monkeypatch):
+    """`logs` becomes its script; a test that gets there by mistake would end the whole run."""
+    def refuse(path, args):
+        raise AssertionError(f"a test tried to become {args}")
+    monkeypatch.setattr("os.execv", refuse)

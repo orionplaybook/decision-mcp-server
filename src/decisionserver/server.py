@@ -93,7 +93,7 @@ def build_server(cfg: Config, backend: Backend | None = None) -> MCPServer:
                       json.dumps(result.response, ensure_ascii=False)[:2000])
         return result.as_dict()
 
-    @mcp.tool(annotations=READ_ONLY, description="""\
+    @mcp.tool(title="Several questions", annotations=READ_ONLY, description="""\
 Ask the local decision model one or more questions about the same state in a single call (the
 full Jev decision request). Use it when you need several judgements about one text, e.g. route
 plus urgency plus "is this spam". Each entry of `questions` is keyed by an id you choose and has:
@@ -105,7 +105,7 @@ plus urgency plus "is this spam". Each entry of `questions` is keyed by an id yo
 shaped as described in decide_choice, decide_score and decide_noul. Errors start with a code in
 brackets, e.g. [model_not_loaded], [backend_unreachable], [invalid_request].""")
     async def decide(
-        state: Annotated[str | dict[str, Any] | list[Any], Field(description=STATE_DESC)],
+        state: Annotated[str | dict[str, Any] | list[Any], Field(title="Text to judge", description=STATE_DESC)],
         questions: Annotated[dict[str, dict[str, Any]], Field(description=(
             "Questions keyed by id. Each: type (noul | choice | score), instructions (required), and "
             "criteria: an object label -> description for choice, an array ordered low to high for score."))],
@@ -113,7 +113,7 @@ brackets, e.g. [model_not_loaded], [backend_unreachable], [invalid_request].""")
     ) -> dict[str, Any]:
         return await run("decide", state, questions, model)
 
-    @mcp.tool(annotations=READ_ONLY, description="""\
+    @mcp.tool(title="Choice", annotations=READ_ONLY, description="""\
 Pick exactly one label for the state from a fixed set: routing, intent detection, categorising.
 Give two or more labels in `criteria`, each with a description of when it applies; the model
 returns a probability per label (they sum to about 1) and its confidence. Prefer this over asking
@@ -124,9 +124,9 @@ Returns {"model", "latency_ms", "response"}; the answer is response.answers[id] 
 {"type": "choice", "choice": "<most probable label>", "probabilities": {"<label>": p, ...},
 "confidence": c}. Act on "choice" when confidence is high (say above 0.8).""")
     async def decide_choice(
-        state: Annotated[str | dict[str, Any] | list[Any], Field(description=STATE_DESC)],
-        instructions: Annotated[str, Field(description=INSTR_DESC)],
-        criteria: Annotated[dict[str, str], Field(description=(
+        state: Annotated[str | dict[str, Any] | list[Any], Field(title="Text to judge", description=STATE_DESC)],
+        instructions: Annotated[str, Field(title="What to decide", description=INSTR_DESC)],
+        criteria: Annotated[dict[str, str], Field(title="Options", description=(
             "Two or more options: label -> when this label applies. Labels are returned as given."))],
         model: Annotated[str | None, Field(description=MODEL_DESC)] = None,
         id: Annotated[str, Field(description=ID_DESC)] = "choice",
@@ -134,7 +134,7 @@ Returns {"model", "latency_ms", "response"}; the answer is response.answers[id] 
         return await run("decide_choice", state, {id: {"type": "choice", "instructions": instructions,
                                                        "criteria": criteria}}, model)
 
-    @mcp.tool(annotations=READ_ONLY, description="""\
+    @mcp.tool(title="Score", annotations=READ_ONLY, description="""\
 Place the state on an ordered scale: severity, urgency, sentiment, quality, risk. `criteria` is
 an array of levels ordered from lowest to highest, each a short description of that level, e.g.
 ["not urgent: can wait a week", "soon: answer within a day", "urgent: answer within the hour",
@@ -143,9 +143,9 @@ is response.answers[id] = {"type": "score", "score": s, "legend": {"0": "<lowest
 "probabilities": {"0": p, ...}, "confidence": c}, where s is the expected level as a decimal
 (0 = lowest; 1.47 means between levels 1 and 2, nearer 1) and probabilities are per level.""")
     async def decide_score(
-        state: Annotated[str | dict[str, Any] | list[Any], Field(description=STATE_DESC)],
-        instructions: Annotated[str, Field(description=INSTR_DESC)],
-        criteria: Annotated[list[Any], Field(description=(
+        state: Annotated[str | dict[str, Any] | list[Any], Field(title="Text to judge", description=STATE_DESC)],
+        instructions: Annotated[str, Field(title="What to decide", description=INSTR_DESC)],
+        criteria: Annotated[list[Any], Field(title="Levels", description=(
             "The scale, ordered from lowest to highest: one short description per level."))],
         model: Annotated[str | None, Field(description=MODEL_DESC)] = None,
         id: Annotated[str, Field(description=ID_DESC)] = "score",
@@ -153,7 +153,7 @@ is response.answers[id] = {"type": "score", "score": s, "legend": {"0": "<lowest
         return await run("decide_score", state, {id: {"type": "score", "instructions": instructions,
                                                       "criteria": criteria}}, model)
 
-    @mcp.tool(annotations=READ_ONLY, description="""\
+    @mcp.tool(title="Yes or no", annotations=READ_ONLY, description="""\
 Ask one yes/no-style question about the state with no options to choose from (the Jev "noul"
 type): the instructions alone say what to judge, phrased so that a high number means yes, e.g.
 "How likely is it that the sender is an existing customer?" or "Does this reply promise a
@@ -162,8 +162,8 @@ checks; for a fixed set of options use decide_choice, for a graded scale decide_
 {"model", "latency_ms", "response"}; the answer is response.answers[id] =
 {"type": "noul", "noul": p}.""")
     async def decide_noul(
-        state: Annotated[str | dict[str, Any] | list[Any], Field(description=STATE_DESC)],
-        instructions: Annotated[str, Field(description=INSTR_DESC)],
+        state: Annotated[str | dict[str, Any] | list[Any], Field(title="Text to judge", description=STATE_DESC)],
+        instructions: Annotated[str, Field(title="What to decide", description=INSTR_DESC)],
         model: Annotated[str | None, Field(description=MODEL_DESC)] = None,
         id: Annotated[str, Field(description=ID_DESC)] = "answer",
     ) -> dict[str, Any]:

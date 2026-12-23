@@ -37,7 +37,7 @@ if [ "$PURGE" -eq 1 ]; then
     rm -f "$TOKENS" "$(dirname "$TOKENS")/.tokens.json.lock"
     say "deleted $TOKENS"
   fi
-  rm -rf "$PROJECT/.venv" "$PROJECT/.tools" "$PROJECT/.python" "$PROJECT/.uv-cache"
+  rm -rf "$PROJECT/.venv" "$PROJECT/.tools" "$PROJECT/.python" "$PROJECT/.uv-cache" "$PROJECT/.previous" "$PROJECT/.previous.new"
   if [ -d "$LOG_DIR" ]; then
     if [ "$(basename "$LOG_DIR")" = "decision-mcp-server" ]; then
       rm -rf "$LOG_DIR"  # this service's own folder (the default)

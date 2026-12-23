@@ -19,7 +19,17 @@ print(load_config().server.log_dir)' "$PROJECT" 2>/dev/null; then
   printf '%s\n' "$HOME/Library/Logs/decision-mcp-server"
 }
 LOG_DIR="$(config_log_dir)"
-UV_VERSION="0.13.6"
+# uv and Python: the versions here, or the newer ones `decidectl update` has moved this machine to
+# (runtime.lock, machine-local). A uv there counts only with its file hashes next to it, and a Python
+# only if it is of the minor version in pyproject.toml.
+UV_BUILTIN="0.14.0"  # its hashes: scripts/uv-requirements.txt
+runtime_pin() { sed -n "s/^$1=\([0-9.]*\)\$/\1/p" "$PROJECT/runtime.lock" 2>/dev/null | head -1 || true; }
+uv_hashes() { sed -n 's/^uv-hash=\(sha256:[0-9a-f]\{64\}\)$/\1/p' "$PROJECT/runtime.lock" 2>/dev/null || true; }
+UV_VERSION="$UV_BUILTIN"
+if [ -n "$(uv_hashes)" ]; then UV_VERSION="$(printf '%s\n' "$UV_BUILTIN" "$(runtime_pin uv)" | sort -V | tail -1)"; fi
+PYTHON_MINOR="$(sed -n 's/^requires-python = "==\([0-9]*\.[0-9]*\)\.\*".*/\1/p' "$PROJECT/pyproject.toml" 2>/dev/null || true)"
+PYTHON_PIN="$(runtime_pin python)"
+if [ -n "$PYTHON_PIN" ] && [ "${PYTHON_PIN%.*}" = "$PYTHON_MINOR" ]; then export UV_PYTHON="$PYTHON_PIN"; fi
 export UV_PYTHON_INSTALL_DIR="$PROJECT/.python"
 export UV_CACHE_DIR="$PROJECT/.uv-cache"
 export UV_PYTHON_PREFERENCE="only-managed"
@@ -30,6 +40,22 @@ say()  { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+# The pinned uv as pip requirements, with its hashes.
+uv_requirements() {
+  if [ "$UV_VERSION" = "$UV_BUILTIN" ]; then cat "$PROJECT/scripts/uv-requirements.txt"; return; fi
+  printf 'uv==%s' "$UV_VERSION"
+  uv_hashes | while read -r h; do printf ' --hash=%s' "$h"; done
+  printf '\n'
+}
+
+# Install uv into a folder with pip, from the system Python. Only a file with one of the hashes in
+# the requirements is accepted: one added to that release later is refused.
+install_uv() {  # folder, requirements file
+  /usr/bin/python3 -m venv "$1" >&2 || { warn "could not create $1"; return 1; }
+  "$1/bin/pip" install -q --disable-pip-version-check --require-hashes --only-binary :all: \
+    --no-deps --force-reinstall -r "$2" >&2
+}
+
 uv_bin() {
   # DECISION_MCP_UV names a uv to use as is (the tests use it for a stand-in).
   if [ -n "${DECISION_MCP_UV:-}" ]; then printf '%s\n' "$DECISION_MCP_UV"; return; fi
@@ -38,10 +64,10 @@ uv_bin() {
   local uv="$PROJECT/.tools/bin/uv"
   if [ ! -x "$uv" ] || [ "$("$uv" --version 2>/dev/null | awk '{print $2}')" != "$UV_VERSION" ]; then
     say "Setting up uv $UV_VERSION in $PROJECT/.tools" >&2
-    /usr/bin/python3 -m venv "$PROJECT/.tools" >&2 || { warn "could not create $PROJECT/.tools"; return 1; }
-    # Hash-pinned (scripts/uv-requirements.txt): a wheel added to this release later is refused.
-    "$PROJECT/.tools/bin/pip" install -q --disable-pip-version-check --require-hashes --only-binary :all: \
-      --no-deps -r "$PROJECT/scripts/uv-requirements.txt" >&2 || { warn "could not install uv $UV_VERSION"; return 1; }
+    mkdir -p "$PROJECT/.tools"
+    uv_requirements > "$PROJECT/.tools/uv-requirements.txt"
+    install_uv "$PROJECT/.tools" "$PROJECT/.tools/uv-requirements.txt" \
+      || { warn "could not install uv $UV_VERSION"; return 1; }
     [ "$("$uv" --version 2>/dev/null | awk '{print $2}')" = "$UV_VERSION" ] \
       || { warn "$uv is not uv $UV_VERSION after installing it"; return 1; }
   fi
