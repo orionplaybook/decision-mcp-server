@@ -369,6 +369,7 @@ def test_what_programs_read_about_updates(monkeypatch, tmp_path):
     assert c["changes"][0]["old"] is None and c["problems"] == [] and c["note"] is None
     plist = tmp_path / "weekly.plist"
     monkeypatch.setattr(updater, "UPDATE_PLIST", plist)
+    monkeypatch.setattr(updater, "PROJECT_DIR", tmp_path)  # not this installation, which may have a version before
     assert updater.schedule_json(tmp_path) == {"enabled": False, "weekday": None, "time": None, "last": None, "previous": None, "held": []}
     monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: None)
     updater.enable_schedule("wed", "04:05", 7, tmp_path)
@@ -550,3 +551,20 @@ def test_the_scripts_follow_runtime_lock(tmp_path):
         "99.1.0 3.14.11", f"uv==99.1.0 --hash={H1} --hash={H2}")
     assert ask("uv=99.1.0\npython=3.13.2\n")[0] == f"{built_in} none"  # no hashes; another minor version
     assert ask(f"uv=0.1.0\nuv-hash={H1}\n")[0] == f"{built_in} none"  # never older than the project's own
+
+
+def test_a_failed_step_says_why_in_one_line():
+    failed = updater.StepFailed
+    assert failed("uv lock --quiet failed:\nerror: No solution found\n  cause: Because mlx has no wheels\n\nhint: x").reason() \
+        == "No solution found Because mlx has no wheels"
+    assert failed("uv lock failed:\nno network").reason() == "no network"
+    assert failed("uv lock failed:\n").reason() == "uv lock failed:"
+    assert failed("does not install").reason() == "does not install"
+    assert failed("").reason() == "StepFailed"
+
+
+def test_only_the_standard_python_is_resolved():
+    """A package without builds for PyPy would stop every update of uv.lock, and so of the server."""
+    import tomllib
+    environments = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())["tool"]["uv"]["environments"]
+    assert environments and all("platform_python_implementation == 'CPython'" in e for e in environments)

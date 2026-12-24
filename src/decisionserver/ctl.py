@@ -221,9 +221,11 @@ def status_json(cfg) -> dict:
         message = ("Not running; its agent is loaded but does not answer." if service == "loaded"
                    else "Not running. Start it with: decidectl start")
     out = {"installed": (PROJECT_DIR / ".venv" / "bin" / "python").exists(), "running": health is not None,
-           "url": url, "service": service, "version": str((health or {}).get("version") or __version__),
+           "url": url, "service": service, "version": __version__,
            "message": message,
            "details": {"default_model": cfg.backend.default_model, "mcp_url": url + "/mcp", "backend": backend}}
+    if (health or {}).get("version"):
+        out["details"]["running_version"] = str(health["version"])
     processes = _processes(server_pid, cfg.backend.url)
     if processes:
         out["processes"] = processes
@@ -1079,7 +1081,8 @@ def cmd_update(args) -> int:
         try:
             changes = u.check()
         except (StepFailed, subprocess.SubprocessError) as e:
-            raise CtlError(f"could not work out the update: {str(e).splitlines()[0] if str(e) else type(e).__name__}") from None
+            why = e.reason() if isinstance(e, StepFailed) else str(e).splitlines()[0] if str(e) else type(e).__name__
+            raise CtlError(f"could not work out the update: {why}") from None
         if args.json:
             _print_json(changes_json(changes))
             return 0

@@ -1,6 +1,6 @@
 [project]
 name = "decision-mcp-server"
-version = "1.0.0"
+version = "1.0.3"
 description = "MCP server and CLI for local decision models (Jev-compatible /v1/systemone endpoints)"
 readme = "README.md"
 requires-python = "==3.15.*"  # a new minor version: by hand, tested
@@ -32,6 +32,8 @@ build-backend = "hatchling.build"
 packages = ["src/decisionserver"]
 
 [tool.uv]
+# Only the standard Python: a package without builds for PyPy would otherwise stop every update of uv.lock.
+environments = ["platform_python_implementation == 'CPython'"]
 python-preference = "only-managed"
 
 [tool.pytest.ini_options]

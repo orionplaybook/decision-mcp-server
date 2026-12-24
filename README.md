@@ -461,7 +461,7 @@ is one of:
 reproduce its exact versions.
 
 `scripts/upgrade.sh` applies the current `uv.lock` by hand (after `git pull`), restarts and
-checks health. If `pyproject.toml` changed in the pull (a new dependency), it first updates
+checks health; a stopped server stays stopped. If `pyproject.toml` changed in the pull (a new dependency), it first updates
 `uv.lock` to match: every existing pin is kept, and new packages come from releases older than
 the cooling-off. `install.sh` does the same. Neither runs while an update is running. `scripts/uninstall.sh` removes the agents; `--purge` also removes the
 environment and the token store of the installed service. It deletes the log folder if it is this service's

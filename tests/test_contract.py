@@ -333,6 +333,8 @@ def test_status_json_running_lists_the_server(cfg, monkeypatch):
     monkeypatch.setattr(ctl, "_health", lambda url: HEALTHY)
     out = ctl.status_json(cfg)  # backend.test is not on this Mac: no engine, no lookup
     assert out["running"] is True
+    # The folder's version, and the one the server that runs answers with (it may be older).
+    assert out["version"] == __version__ and out["details"]["running_version"] == "9.9.9"
     assert out["processes"] == [{"name": "decision server", "pid": 4242, "role": "tool"}]
 
 

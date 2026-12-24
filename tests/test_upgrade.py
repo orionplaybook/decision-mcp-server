@@ -27,8 +27,21 @@ def test_upgrade_restarts_the_server_from_any_folder(tmp_path, folder, script):
     stand_in(project / ".venv" / "bin" / "decision-mcp-server", "exit 0")
     for n in ("decision-server.sh", "health-check.sh"):
         stand_in(project / "scripts" / n, f'echo "{n} $*" >> "{tmp_path}/calls"')
-    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "DECISION_MCP_UV": str(tmp_path / "uv")}
+    # Never the real launchd: this server is loaded until "stopped" exists.
+    (tmp_path / "bin").mkdir()
+    stand_in(tmp_path / "bin" / "launchctl", f'[ ! -e "{tmp_path}/stopped" ]')
+    env = {"HOME": str(tmp_path), "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "DECISION_MCP_UV": str(tmp_path / "uv")}
     r = subprocess.run(["/bin/bash", script.format(tmp=tmp_path)], cwd=tmp_path / folder, env=env,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "calls").read_text() == "decision-server.sh restart\nhealth-check.sh \n"
+    # Installed and stopped: brought up to date, and left stopped.
+    (tmp_path / "stopped").touch()
+    label = subprocess.run(["/bin/bash", "-c", '. "$0"; echo "$PLIST"', str(project / "scripts/common.sh")], env=env, cwd=project,
+                           capture_output=True, text=True).stdout.strip()
+    Path(label).parent.mkdir(parents=True, exist_ok=True)
+    Path(label).touch()
+    r = subprocess.run(["/bin/bash", script.format(tmp=tmp_path)], cwd=tmp_path / folder, env=env,
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "stays stopped" in r.stdout
+    assert (tmp_path / "calls").read_text().count("restart") == 1
