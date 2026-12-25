@@ -558,6 +558,10 @@ def test_a_failed_step_says_why_in_one_line():
     assert failed("uv lock --quiet failed:\nerror: No solution found\n  cause: Because mlx has no wheels\n\nhint: x").reason() \
         == "No solution found Because mlx has no wheels"
     assert failed("uv lock failed:\nno network").reason() == "no network"
+    assert failed("python -m pytest failed:\nE  boom\nFAILED tests/test_a.py::test_b - Asserti...\n1 failed, 3 passed").reason() \
+        == "the test tests/test_a.py::test_b failed"
+    assert failed("python -m x selftest failed:\nok   health: ok\nFAIL speech en: HTTP 400\nself-test FAILED").reason() \
+        == "self-test: speech en: HTTP 400"
     assert failed("uv lock failed:\n").reason() == "uv lock failed:"
     assert failed("does not install").reason() == "does not install"
     assert failed("").reason() == "StepFailed"

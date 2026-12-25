@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from decisionserver import cli, ctl
-from decisionserver.config import PROJECT_DIR, load_config
+from decisionserver.config import PROJECT_DIR
 from decisionserver.mcpclient import mcp_url, read_client_config
 
 

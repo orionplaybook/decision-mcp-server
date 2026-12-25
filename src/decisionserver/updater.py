@@ -61,6 +61,10 @@ class StepFailed(Exception):
         first, *rest = [line.strip() for line in str(self).splitlines() if line.strip()] or [type(self).__name__]
         if not first.endswith("failed:") or not rest:
             return first
+        if test := next((line for line in rest if line.startswith(("FAILED ", "ERROR "))), None):  # pytest's summary
+            return f"the test {test.split(' ', 1)[1].split(' - ')[0]} failed"[:400]
+        if check := next((line for line in rest if line.startswith("FAIL ")), None):  # the self-test's own lines
+            return f"self-test: {check.removeprefix('FAIL ').strip()}"[:400]
         why = next((line for line in rest if line.startswith("error:")), rest[-1]).removeprefix("error:").strip()
         cause = next((line for line in rest if line.startswith("cause:")), "").removeprefix("cause:").strip()
         return (f"{why} {cause}" if cause else why)[:400]
@@ -226,7 +230,7 @@ class Updater:
                 self.say("went back")
             except Exception as e:  # noqa: BLE001
                 status["result"], status["error"] = "rolled-back", str(e)[-2000:] or type(e).__name__
-                self.say(f"FAILED: {status['error'].splitlines()[0]}; returning to the version of before")
+                self.say(f"FAILED: {StepFailed(status['error']).reason()}; returning to the version of before")
                 try:
                     previous.swap(PROJECT_DIR)
                     if restart:
@@ -272,9 +276,6 @@ class Updater:
         for line in out.strip().splitlines():
             self.say(line)
 
-
-    def cutoff_dt(self) -> dt.datetime:
-        return self.cutoff
 
     def cutoff_arg(self) -> str:
         return self.cutoff.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -402,7 +403,7 @@ class Updater:
 
     def _fail(self, status: dict, started: float, message: str, error: BaseException) -> dict:
         status["result"], status["error"] = "failed", f"{message}: {error}"[-2000:]
-        self.say(f"FAILED: {message}: {str(error).splitlines()[0] if str(error) else type(error).__name__}")
+        self.say(f"FAILED: {message}: {StepFailed(str(error) or type(error).__name__).reason()}")
         return self._finish(status, started)
 
     def _apply(self, status: dict, restart: bool, started: float) -> dict:
@@ -518,7 +519,7 @@ class Updater:
             self.say("update complete")
         except (Exception, KeyboardInterrupt, Interrupted) as e:  # noqa: BLE001 - always roll back
             status["error"] = str(e)[-2000:] or type(e).__name__
-            self.say(f"FAILED: {str(e).splitlines()[0] if str(e) else type(e).__name__}; rolling back")
+            self.say(f"FAILED: {StepFailed(str(e) or type(e).__name__).reason()}; rolling back")
             try:
                 self._restore(backup, restart)
                 marker.unlink(missing_ok=True)
@@ -725,10 +726,6 @@ def _fingerprint(versions: dict[str, set[str]], files: dict[str, list]) -> tuple
             tuple(sorted((n, tuple(sorted(h for h, _ in fs))) for n, fs in files.items())))
 
 
-def _packages_in(lock: Path) -> dict[str, str]:
-    return _joined(_versions_in(lock))
-
-
 def _diff(before: dict[str, str], after: dict[str, str]) -> list[dict]:
     names = sorted(set(before) | set(after))
     return [{"name": n, "old": before.get(n), "new": after.get(n)} for n in names if before.get(n) != after.get(n)]
@@ -870,5 +867,5 @@ def schedule_json(log_dir: Path) -> dict:
         out["last"] = {"finished": st["finished"], "result": st["result"],
                        "ok": st["result"] in ("updated", "up-to-date", "went-back"),
                        "changed": sum(len(st.get(k) or []) for k in ("runtime", "packages", "models")),
-                       "error": error.splitlines()[0][:300] if error else None}
+                       "error": StepFailed(error).reason()[:300] if error else None}
     return out

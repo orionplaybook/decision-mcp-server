@@ -6,7 +6,6 @@ import os
 import plistlib
 import stat
 import threading
-from pathlib import Path
 
 import httpx
 import pytest

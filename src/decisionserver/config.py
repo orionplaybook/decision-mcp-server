@@ -27,7 +27,6 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 DEFAULT_LABEL = "local.decision-mcp-server"
 
 
