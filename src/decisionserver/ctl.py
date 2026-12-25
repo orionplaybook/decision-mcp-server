@@ -867,6 +867,8 @@ def _with_engine(cfg, models: list[dict]) -> dict:
                 m.update({k: v for k, v in info.items()})
     for m in models:
         m["can_default"] = [{"title": "decisions"}] if m["kind"] == "decision" and not m["default"] else []
+        if m["default"]:
+            m["default_titles"] = ["decisions"]
     return {"models": models, "figures": [model_figure(default, ps, sizes.get(default), devices.get(default))],
             "unused": [{"repo": r, "size_gb": round(size / 1e9, 2)} for r, size in modelstore.leftovers().items()]}
 

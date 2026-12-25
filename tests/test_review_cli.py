@@ -102,7 +102,7 @@ def test_uninstall_refuses_an_unknown_option(tmp_path):
     out = subprocess.run(["/bin/bash", str(proj / "scripts" / "uninstall.sh"), "--purg"],
                          capture_output=True, text=True, env=env)
     assert out.returncode != 0 and "unknown option: --purg" in out.stderr
-    assert "removed the launchd agents" not in out.stdout
+    assert not out.stdout
 
 
 def test_install_creates_the_client_token_once(tmp_path):

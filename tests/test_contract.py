@@ -19,7 +19,7 @@ REAL_LAUNCHD, REAL_QUICK_RUN = ctl._launchd, ctl._quick_run  # before any fixtur
 STATUS_KEYS = {"setup_needed", "installed", "running", "url", "service", "version", "memory_gb", "loaded_models", "processes",
                "message", "details", "runs_on"}
 MODEL_KEYS = {"name", "kind", "repo", "revision", "default", "loaded", "size_gb", "memory_gb", "aliases",
-              "description", "licence", "removable", "can_default", "used_by", "default_for", "details", "context_length", "busy", "last_used"}
+              "description", "licence", "removable", "can_default", "used_by", "default_for", "default_titles", "details", "context_length", "busy", "last_used"}
 
 
 def run_json(capsys, *argv) -> tuple[int, dict]:
@@ -253,7 +253,7 @@ def test_models_list_json_without_backend_still_lists_the_default(cfg, capsys, b
     captured = capsys.readouterr()
     assert rc == 0 and json.loads(captured.out) == {"models": [
         {"name": "clef-flash", "kind": "decision", "default": True, "loaded": None, "removable": False, "can_default": [],
-         "used_by": ["decide", "decide_choice", "decide_score", "decide_noul"],
+         "default_titles": ["decisions"], "used_by": ["decide", "decide_choice", "decide_score", "decide_noul"],
          "default_for": ["decide", "decide_choice", "decide_score", "decide_noul"],
          "description": "The decision model set in this server's settings."}], "unused": [],
         "figures": [{"label": "Model", "value": "Unknown",
