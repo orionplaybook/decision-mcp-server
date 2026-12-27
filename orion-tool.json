@@ -42,6 +42,10 @@
       "decide_score.id",
       "decide_noul.id"
     ],
+    "short": {
+      "decide": "Several",
+      "decide_noul": "Yes/No"
+    },
     "advanced": [
       "decide"
     ],
